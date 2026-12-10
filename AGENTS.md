@@ -20,6 +20,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
 
+# 디자인
+
+- Work that builds or reviews screens reads `DESIGN.md` first.
+
 <!-- BEGIN:open-meteo-context -->
 # Open-Meteo
 
