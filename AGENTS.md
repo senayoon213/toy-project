@@ -19,3 +19,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 실행 중인 앱의 런타임 검증은 `next-dev-loop` 스킬(`/_next/mcp` + `agent-browser`)로 한다. 브라우저 확인을 요구하는 다른 스킬(`implement`, `build-prototype` 등)도 같은 도구를 쓴다.
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
+
+<!-- BEGIN:open-meteo-context -->
+# Open-Meteo
+
+- 날씨 데이터는 Open-Meteo Forecast API(`https://api.open-meteo.com/v1/forecast`)를 쓴다. 공식 agent skill과 `llms.txt`는 없다(2026-12-10 확인).
+- 날씨 관련 작업을 시작할 때 공식 문서 https://open-meteo.com/en/docs 와 이용 조건 https://open-meteo.com/en/terms 를 직접 읽고, 파라미터·변수 이름·라이선스 조건을 그 시점 문서와 맞춘다. 저장소에 문서 사본을 두지 않는다.
+<!-- END:open-meteo-context -->
