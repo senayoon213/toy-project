@@ -1,4 +1,4 @@
-import { SEGMENT_ANGLE, segmentAtPointer } from "@/lib/lunch/roulette";
+import { SEGMENT_ANGLE, segmentAtPointer, SPIN_EASING_CSS } from "@/lib/lunch/roulette";
 
 /** 이웃 칸끼리 겹치지 않는 파스텔 순서 (docs/decisions/visual-identity.md). */
 const SEGMENT_FILLS = [1, 2, 3, 4, 5, 2, 3].map((n) => `var(--chart-${n})`);
@@ -45,7 +45,7 @@ export function RouletteWheel({
         className="pointer-events-none size-full"
         style={{
           transform: `rotate(${rotation}deg)`,
-          transition: durationMs ? `transform ${durationMs}ms cubic-bezier(.12,.75,.15,1)` : "none",
+          transition: durationMs ? `transform ${durationMs}ms ${SPIN_EASING_CSS}` : "none",
         }}
       >
         {menus.map((menu, i) => {

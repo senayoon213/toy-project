@@ -6,6 +6,9 @@ import { RouletteSkeleton } from "@/components/lunch/roulette-shell";
 import { MENU_RULES } from "@/lib/lunch/menu-rules";
 import type { LunchWeather } from "@/lib/lunch/weather";
 
+const sound = vi.hoisted(() => ({ enable: vi.fn(), disable: vi.fn(), schedule: vi.fn(), cancel: vi.fn() }));
+vi.mock("@/lib/lunch/tick-sound", () => ({ createTickSound: () => sound }));
+
 const rainy: LunchWeather = { sky: "비", apparentTemperature: 0, precipitationProbability: 100, weatherType: "rain" };
 
 function wheelLabels() {
@@ -33,6 +36,9 @@ function spinToEnd(buttonName: RegExp | string = "룰렛 돌리기") {
 beforeEach(() => {
   vi.useFakeTimers();
   mockReducedMotion(false);
+  // jsdom에는 캔버스 그리기가 없다. 색종이는 그릴 곳이 없으면 조용히 건너뛴다.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  Object.values(sound).forEach((fn) => fn.mockClear());
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -201,6 +207,107 @@ describe("다시 돌리기 횟수 제한 (respin-limit 수용 기준 1–10)", (
   test("남은 횟수 안내는 바뀔 때 화면 읽기 프로그램이 읽는다", () => {
     render(<LunchRoulette weather={rainy} />);
     expect(hint()).toHaveAttribute("aria-live", "polite");
+  });
+});
+
+describe("소리 켜기·끄기 (result-effects 수용 기준 1–5, 10, 14)", () => {
+  const toggle = (name: "소리 켜기" | "소리 끄기") => screen.getByRole("button", { name });
+
+  test("처음에는 꺼져 있고, 꺼진 동안에는 틱을 예약하지 않는다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    expect(toggle("소리 켜기")).toHaveAttribute("aria-pressed", "false");
+    expect(toggle("소리 켜기")).toHaveAttribute("title", "소리 켜기");
+    spinToEnd();
+    expect(sound.enable).not.toHaveBeenCalled();
+    expect(sound.schedule).not.toHaveBeenCalled();
+  });
+
+  test("켜면 소리가 준비되고, 돌릴 때 칸마다 틱을 예약한다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    fireEvent.click(toggle("소리 켜기"));
+    expect(sound.enable).toHaveBeenCalledTimes(1);
+    expect(toggle("소리 끄기")).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "룰렛 돌리기" }));
+    expect(sound.schedule).toHaveBeenCalledTimes(1);
+    const offsets = sound.schedule.mock.calls[0]![0] as number[];
+    expect(offsets.length).toBeGreaterThan(20);
+    expect(offsets.at(-1)!).toBeLessThanOrEqual(4200);
+  });
+
+  test("도는 중에 끄면 남은 틱을 멈춘다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    fireEvent.click(toggle("소리 켜기"));
+    fireEvent.click(screen.getByRole("button", { name: "룰렛 돌리기" }));
+    expect(toggle("소리 끄기")).toBeEnabled();
+    fireEvent.click(toggle("소리 끄기"));
+    expect(sound.disable).toHaveBeenCalledTimes(1);
+    expect(toggle("소리 켜기")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("확정된 뒤에도 소리 버튼을 누를 수 있다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    spinToEnd("다시 돌리기");
+    spinToEnd("마지막 기회!");
+    expect(toggle("소리 켜기")).toBeEnabled();
+  });
+
+  test("움직임 줄이기에서는 결과가 나올 때 한 번만 예약한다", () => {
+    mockReducedMotion(true);
+    render(<LunchRoulette weather={rainy} />);
+    fireEvent.click(toggle("소리 켜기"));
+    fireEvent.click(screen.getByRole("button", { name: "룰렛 돌리기" }));
+    expect(sound.schedule).toHaveBeenCalledWith([300]);
+  });
+
+  test("새로 그리면(새로고침) 다시 꺼진 상태로 시작한다", () => {
+    const { unmount } = render(<LunchRoulette weather={rainy} />);
+    fireEvent.click(toggle("소리 켜기"));
+    unmount();
+    render(<LunchRoulette weather={rainy} />);
+    expect(toggle("소리 켜기")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("날씨를 불러오는 동안에는 소리 버튼이 보이지만 누를 수 없다", () => {
+    render(<RouletteSkeleton />);
+    expect(toggle("소리 켜기")).toBeDisabled();
+  });
+});
+
+describe("색종이 (result-effects 수용 기준 6, 7, 9, 10)", () => {
+  const confetti = () => screen.getByTestId("confetti");
+
+  test("돌리기 전과 도는 동안에는 터지지 않는다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    expect(confetti()).not.toHaveAttribute("data-burst");
+    fireEvent.click(screen.getByRole("button", { name: "룰렛 돌리기" }));
+    expect(confetti()).not.toHaveAttribute("data-burst");
+  });
+
+  test("결과가 나오면 작게, 확정 결과에서는 크게 터진다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    expect(confetti()).toHaveAttribute("data-burst", "small");
+    spinToEnd("다시 돌리기");
+    expect(confetti()).toHaveAttribute("data-burst", "small");
+    spinToEnd("마지막 기회!");
+    expect(confetti()).toHaveAttribute("data-burst", "big");
+  });
+
+  test("색종이는 클릭을 받지 않고 화면 읽기 프로그램에 숨겨진다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    expect(confetti()).toHaveClass("pointer-events-none");
+    expect(confetti()).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("움직임 줄이기에서는 터지지 않는다", () => {
+    mockReducedMotion(true);
+    render(<LunchRoulette weather={rainy} />);
+    fireEvent.click(screen.getByRole("button", { name: "룰렛 돌리기" }));
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByTestId("result-menu")).toBeInTheDocument();
+    expect(confetti()).not.toHaveAttribute("data-burst");
   });
 });
 

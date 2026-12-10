@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { SoundToggle } from "@/components/lunch/sound-toggle";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -12,6 +13,8 @@ export function RouletteShell({
   result,
   spinButton,
   spinHint,
+  soundToggle,
+  effects,
 }: {
   weather: ReactNode;
   notice?: ReactNode;
@@ -20,10 +23,15 @@ export function RouletteShell({
   result: ReactNode;
   spinButton: ReactNode;
   spinHint?: ReactNode;
+  /** 화면 오른쪽 위. 자리를 차지하지 않아 룰렛 크기가 그대로다 (result-effects 수용 기준 13). */
+  soundToggle: ReactNode;
+  /** 화면 위에 겹쳐 그리는 연출(색종이). */
+  effects?: ReactNode;
 }) {
   // 횟수 안내 줄이 늘어난 만큼 결과 높이, 출처 위 간격, 맨 아래 여백을 줄여 룰렛 크기를 지킨다 (respin-limit 수용 기준 12).
   return (
-    <main className="flex flex-1 flex-col items-center gap-4 px-4 pt-5 pb-3 text-center">
+    <main className="relative flex flex-1 flex-col items-center gap-4 px-4 pt-5 pb-3 text-center">
+      <div className="absolute top-3 right-4">{soundToggle}</div>
       <h1 className="font-display text-4xl font-bold">밥먹으러 가자</h1>
       <div
         data-testid="weather-summary"
@@ -48,6 +56,7 @@ export function RouletteShell({
           Open-Meteo.com
         </a>
       </p>
+      {effects}
     </main>
   );
 }
@@ -66,6 +75,7 @@ export function RouletteSkeleton() {
         </Button>
       }
       result={null}
+      soundToggle={<SoundToggle on={false} disabled />}
       spinButton={
         <Button size="lg" className="h-14 min-w-56 px-9 text-xl font-bold" disabled>
           날씨 불러오는 중…
