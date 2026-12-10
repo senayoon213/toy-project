@@ -120,6 +120,25 @@
   .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent) }
   .btn-default { background: var(--primary); color: var(--primary-foreground) }
 
+  /* shadcn Button ghost/sm, Dialog, Input */
+  .btn-ghost { height: 32px; min-width: 0; padding: 0 12px; font-size: .875rem; font-weight: 600;
+               background: transparent; color: var(--foreground) }
+  .btn-ghost:hover:not(:disabled) { background: var(--accent) }
+  .btn-sm { height: 32px; min-width: 0; padding: 0 14px; font-size: .875rem }
+  .edit-open { margin-top: -6px }
+  .overlay { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / .35); display: grid; place-items: center; padding: 16px }
+  .dialog { width: min(400px, 100%); padding: 20px; text-align: left; border-radius: calc(var(--radius) * 2.2);
+            background: var(--card); color: var(--card-foreground); border: 1px solid var(--border) }
+  .dialog h2 { margin: 0 0 4px; font-size: 1.125rem }
+  .dialog p { margin: 0 0 14px; font-size: .875rem; color: var(--muted-foreground) }
+  .dialog .list { display: grid; gap: 8px }
+  .dialog .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px }
+  .field-row { display: flex; gap: 8px; align-items: center }
+  .field-row .swatch { flex: none; width: 14px; height: 14px; border-radius: 50% }
+  .counter { flex: none; width: 30px; font-size: .75rem; color: var(--muted-foreground); text-align: right }
+  .input { height: 36px; width: 100%; padding: 0 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) * 1.4);
+           background: var(--background); color: var(--foreground); font: inherit; font-size: 1rem }
+  .input:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent) }
   .attribution { margin-top: 8px; font-size: .8125rem; color: var(--muted-foreground) }
   .attribution a { color: inherit }
 
@@ -208,6 +227,12 @@
         <div class="hub" aria-hidden="true"></div>
         <div class="wheel-loading" data-when="날씨 불러오는 중"></div>
       </div>
+
+      <button class="btn btn-ghost edit-open" id="edit-open" data-component="Button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        메뉴 바꾸기
+      </button>
 
       <div class="result" id="result" aria-live="polite"></div>
 
@@ -331,12 +356,14 @@
   };
   const FILLS = ['--chart-1','--chart-2','--chart-3','--chart-4','--chart-5','--chart-2','--chart-3'].map(v => `var(${v})`);
   const TEXT = Array(7).fill('var(--foreground)');
-  const N = 7, SEG = 360 / N, R = 190;
+  const N = 7, SEG = 360 / N, R = 190, MAX = 8;
+  const esc = t => t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
   const wheel = document.getElementById('wheel');
   const weatherEl = document.getElementById('weather');
   const resultEl = document.getElementById('result');
   const spinBtn = document.getElementById('spin');
+  const editBtn = document.getElementById('edit-open');
   let menus = [], rotation = 0, spinning = false, phase = 'ready';
 
   function pick7(list) {
@@ -354,10 +381,10 @@
       svg += `<path d="M0 0 L${x1} ${y1} A${R} ${R} 0 0 1 ${x2} ${y2} Z" fill="${FILLS[i]}"
                 stroke="var(--background)" stroke-width="4"${dim}/>`;
       const mid = i * SEG + SEG / 2;
-      const size = m.length <= 2 ? 24 : m.length === 3 ? 22 : m.length === 4 ? 19 : 16;
+      const size = m.length <= 2 ? 24 : m.length === 3 ? 22 : m.length === 4 ? 19 : m.length <= 6 ? 15 : 13;
       svg += `<text transform="rotate(${mid - 90}) translate(${R * 0.6} 0)" text-anchor="middle"
                 dominant-baseline="central" font-size="${size}" font-weight="800" fill="${TEXT[i]}"${dim}
-                style="font-family: var(--font)">${m}</text>`;
+                style="font-family: var(--font)">${esc(m)}</text>`;
     });
     svg += `<circle r="${R}" fill="none" stroke="var(--foreground)" stroke-width="6"/>`;
     wheel.innerHTML = svg;
@@ -371,7 +398,7 @@
     if (w.loading) {
       weatherEl.innerHTML = '<span class="skeleton" aria-label="날씨 불러오는 중"></span>';
       menus = []; wheel.innerHTML = '';
-      spinBtn.disabled = true; spinBtn.textContent = '날씨 불러오는 중…';
+      spinBtn.disabled = true; spinBtn.textContent = '날씨 불러오는 중…'; editBtn.disabled = true;
       return;
     }
     menus = pick7(POOLS[w.pool].menus);
@@ -380,7 +407,7 @@
       : `<span>서울 오늘 12시</span><span class="sub">${w.sky} · ${w.feels} · ${w.extra}</span><span class="tag">${POOLS[w.pool].name} 메뉴</span>`;
     drawWheel();
     resultEl.innerHTML = '<span class="hint">버튼을 눌러 오늘 점심을 정해요</span>';
-    spinBtn.disabled = false; spinBtn.textContent = '룰렛 돌리기';
+    spinBtn.disabled = false; spinBtn.textContent = '룰렛 돌리기'; editBtn.disabled = false;
   }
 
   function spin() {
@@ -388,7 +415,7 @@
     spinning = true;
     drawWheel();
     resultEl.innerHTML = '<span class="hint">두근두근…</span>';
-    spinBtn.disabled = true; spinBtn.textContent = '돌아가는 중…';
+    spinBtn.disabled = true; spinBtn.textContent = '돌아가는 중…'; editBtn.disabled = true;
     const k = Math.floor(Math.random() * N);
     const target = 360 - (k * SEG + SEG / 2);
     const base = rotation - (rotation % 360);
@@ -399,12 +426,48 @@
     wheel.addEventListener('transitionend', () => {
       spinning = false; phase = 'result';
       drawWheel(k);
-      resultEl.innerHTML = `<span class="label">오늘 점심은</span><span class="menu">${menus[k]}</span>`;
-      spinBtn.disabled = false; spinBtn.textContent = '다시 돌리기';
+      resultEl.innerHTML = `<span class="label">오늘 점심은</span><span class="menu">${esc(menus[k])}</span>`;
+      spinBtn.disabled = false; spinBtn.textContent = '다시 돌리기'; editBtn.disabled = false;
     }, { once: true });
   }
 
   spinBtn.addEventListener('click', spin);
+
+  function openEditor() {
+    if (spinning || !menus.length) return;
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title" data-component="Dialog">
+      <h2 id="edit-title">메뉴 바꾸기</h2>
+      <p>바꾼 이름은 이 화면에서만 유지돼요. 새로고침하면 오늘 날씨 메뉴로 다시 채워져요.</p>
+      <div class="list">${menus.map((m, i) => `<div class="field-row"><span class="swatch" style="background:${FILLS[i]}"></span>
+        <input class="input" data-component="Input" maxlength="${MAX}" value="${esc(m)}" aria-label="${i + 1}번 칸 메뉴">
+        <span class="counter">${m.length}/${MAX}</span></div>`).join('')}</div>
+      <div class="actions"><button class="btn btn-ghost cancel" data-component="Button">취소</button>
+        <button class="btn btn-default btn-sm save" data-component="Button">저장</button></div></div>`;
+    document.body.append(ov);
+    const close = () => { ov.remove(); editBtn.focus(); };
+    /* maxlength alone does not stop a Korean IME from committing a 9th syllable,
+       so clamp after composition ends as well as on ordinary input. */
+    ov.querySelectorAll('.field-row').forEach(r => { const inp = r.querySelector('input');
+      const counter = r.querySelector('.counter');
+      const clamp = () => {
+        const chars = [...inp.value];
+        if (chars.length > MAX) inp.value = chars.slice(0, MAX).join('');
+        counter.textContent = `${[...inp.value].length}/${MAX}`;
+      };
+      inp.addEventListener('input', e => { if (!e.isComposing) clamp(); else counter.textContent = `${Math.min([...inp.value].length, MAX)}/${MAX}`; });
+      inp.addEventListener('compositionend', clamp); });
+    ov.querySelector('input').focus();
+    ov.querySelector('.cancel').onclick = close;
+    ov.onclick = e => { if (e.target === ov) close(); };
+    ov.onkeydown = e => { if (e.key === 'Escape') close(); };
+    ov.querySelector('.save').onclick = () => {
+      ov.querySelectorAll('input').forEach((inp, i) => { const t = inp.value.trim().slice(0, MAX); if (t) menus[i] = t; });
+      close(); drawWheel();
+      resultEl.innerHTML = '<span class="hint">버튼을 눌러 오늘 점심을 정해요</span>'; spinBtn.textContent = '룰렛 돌리기';
+    };
+  }
+  editBtn.addEventListener('click', openEditor);
   const origSet = prototypeShell.setState;
   prototypeShell.setState = name => { origSet(name); render(prototypeShell.getState()); };
   stateSelect.addEventListener('change', () => render(stateSelect.value));
