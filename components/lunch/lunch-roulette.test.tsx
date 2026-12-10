@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { LunchRoulette } from "@/components/lunch/lunch-roulette";
+import { RouletteSkeleton } from "@/components/lunch/roulette-shell";
 import { MENU_RULES } from "@/lib/lunch/menu-rules";
 import type { LunchWeather } from "@/lib/lunch/weather";
 
@@ -86,6 +87,120 @@ describe("돌리기 (수용 기준 5, 7, 8)", () => {
     spinToEnd();
     spinToEnd("다시 돌리기");
     expect(wheelLabels()).toEqual(before);
+  });
+});
+
+describe("다시 돌리기 횟수 제한 (respin-limit 수용 기준 1–10)", () => {
+  const hint = () => screen.getByTestId("respin-hint");
+
+  function openEditor() {
+    fireEvent.click(screen.getByRole("button", { name: /메뉴 바꾸기/ }));
+    act(() => vi.runOnlyPendingTimers());
+    return screen.getByRole("dialog", { name: "메뉴 바꾸기" });
+  }
+
+  test("처음에는 다시 돌리기를 2번까지 할 수 있다고 알려 준다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    expect(hint()).toHaveTextContent("다시 돌리기는 2번까지 할 수 있어요");
+  });
+
+  test("날씨를 불러오는 동안에는 안내가 보이지 않는다", () => {
+    render(<RouletteSkeleton />);
+    expect(screen.getByRole("button", { name: "날씨 불러오는 중…" })).toBeDisabled();
+    expect(screen.queryByTestId("respin-hint")).toBeNull();
+  });
+
+  test("날씨를 불러오지 못해도 같은 안내가 보인다", () => {
+    render(<LunchRoulette weather={null} />);
+    expect(hint()).toHaveTextContent("다시 돌리기는 2번까지 할 수 있어요");
+  });
+
+  test("판마다 남은 횟수가 줄고, 두 번째 결과 뒤 버튼은 마지막 기회가 된다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    expect(screen.getByRole("button", { name: "다시 돌리기" })).toBeEnabled();
+    expect(hint()).toHaveTextContent("다시 돌리기 2번 남았어요");
+
+    spinToEnd("다시 돌리기");
+    expect(screen.getByRole("button", { name: "마지막 기회!" })).toBeEnabled();
+    expect(hint()).toHaveTextContent("다시 돌리기 1번 남았어요");
+  });
+
+  test("세 번째 결과는 확정되고 더 돌릴 수 없다", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5); // 결과는 index 3
+    render(<LunchRoulette weather={rainy} />);
+    const labels = wheelLabels();
+    spinToEnd();
+    spinToEnd("다시 돌리기");
+    spinToEnd("마지막 기회!");
+
+    expect(screen.getByText("오늘 점심은 이걸로 확정!")).toBeInTheDocument();
+    expect(screen.queryByText("오늘 점심은")).toBeNull();
+    expect(screen.getByTestId("result-menu")).toHaveTextContent(labels[3]!);
+    expect(screen.getByRole("button", { name: "맛있게 드세요!" })).toBeDisabled();
+    expect(hint()).toHaveTextContent("다시 돌리기를 모두 썼어요");
+    expect(screen.getByRole("button", { name: /메뉴 바꾸기/ })).toBeEnabled();
+  });
+
+  test("도는 동안 안내는 돌기 직전 문구를 유지한다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    fireEvent.click(screen.getByRole("button", { name: "다시 돌리기" }));
+    expect(screen.getByRole("button", { name: "돌아가는 중…" })).toBeDisabled();
+    expect(hint()).toHaveTextContent("다시 돌리기 2번 남았어요");
+  });
+
+  test("확정 뒤 메뉴 바꾸기를 저장하면 새 판이 시작된다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    spinToEnd("다시 돌리기");
+    spinToEnd("마지막 기회!");
+    fireEvent.click(within(openEditor()).getByRole("button", { name: "저장" }));
+
+    expect(screen.queryByTestId("result-menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "룰렛 돌리기" })).toBeEnabled();
+    expect(hint()).toHaveTextContent("다시 돌리기는 2번까지 할 수 있어요");
+    spinToEnd();
+    expect(hint()).toHaveTextContent("다시 돌리기 2번 남았어요");
+  });
+
+  test("메뉴 바꾸기를 취소하면 횟수와 결과가 그대로다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    const menu = spinToEnd("다시 돌리기");
+    fireEvent.click(within(openEditor()).getByRole("button", { name: "취소" }));
+
+    expect(screen.getByTestId("result-menu")).toHaveTextContent(menu!);
+    expect(screen.getByRole("button", { name: "마지막 기회!" })).toBeEnabled();
+    expect(hint()).toHaveTextContent("다시 돌리기 1번 남았어요");
+  });
+
+  test("새로 그리면(새로고침) 횟수가 처음부터 시작한다", () => {
+    const { unmount } = render(<LunchRoulette weather={rainy} />);
+    spinToEnd();
+    spinToEnd("다시 돌리기");
+    spinToEnd("마지막 기회!");
+    unmount();
+    render(<LunchRoulette weather={rainy} />);
+    expect(screen.getByRole("button", { name: "룰렛 돌리기" })).toBeEnabled();
+    expect(hint()).toHaveTextContent("다시 돌리기는 2번까지 할 수 있어요");
+  });
+
+  test("화면이 다시 그려지기 전에 두 번 눌러도 한 판으로 센다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    const button = screen.getByRole("button", { name: "룰렛 돌리기" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(hint()).toHaveTextContent("다시 돌리기 2번 남았어요");
+    expect(screen.getByRole("button", { name: "다시 돌리기" })).toBeEnabled();
+  });
+
+  test("남은 횟수 안내는 바뀔 때 화면 읽기 프로그램이 읽는다", () => {
+    render(<LunchRoulette weather={rainy} />);
+    expect(hint()).toHaveAttribute("aria-live", "polite");
   });
 });
 

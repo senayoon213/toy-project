@@ -41,7 +41,8 @@ export function RouletteWheel({
         aria-label="메뉴 룰렛"
         data-pointer-segment={segmentAtPointer(rotation)}
         viewBox="-200 -200 400 400"
-        className="size-full"
+        // 회전한 네모 SVG의 모서리가 아래 "메뉴 바꾸기" 버튼을 덮지 않게, 룰렛은 클릭을 받지 않는다.
+        className="pointer-events-none size-full"
         style={{
           transform: `rotate(${rotation}deg)`,
           transition: durationMs ? `transform ${durationMs}ms cubic-bezier(.12,.75,.15,1)` : "none",

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** 첫 화면의 순서: 제목 → 날씨 → (안내) → 룰렛 → 메뉴 바꾸기 → 결과 → 돌리기 → 출처. */
+/** 첫 화면의 순서: 제목 → 날씨 → (안내) → 룰렛 → 메뉴 바꾸기 → 결과 → 돌리기 → 횟수 안내 → 출처. */
 export function RouletteShell({
   weather,
   notice,
@@ -11,6 +11,7 @@ export function RouletteShell({
   editButton,
   result,
   spinButton,
+  spinHint,
 }: {
   weather: ReactNode;
   notice?: ReactNode;
@@ -18,9 +19,11 @@ export function RouletteShell({
   editButton: ReactNode;
   result: ReactNode;
   spinButton: ReactNode;
+  spinHint?: ReactNode;
 }) {
+  // 횟수 안내 줄이 늘어난 만큼 결과 높이, 출처 위 간격, 맨 아래 여백을 줄여 룰렛 크기를 지킨다 (respin-limit 수용 기준 12).
   return (
-    <main className="flex flex-1 flex-col items-center gap-4 px-4 pt-5 pb-4 text-center">
+    <main className="flex flex-1 flex-col items-center gap-4 px-4 pt-5 pb-3 text-center">
       <h1 className="font-display text-4xl font-bold">밥먹으러 가자</h1>
       <div
         data-testid="weather-summary"
@@ -32,11 +35,14 @@ export function RouletteShell({
       {notice}
       {wheel}
       <div className="-mt-1.5">{editButton}</div>
-      <div aria-live="polite" className="flex min-h-22 flex-col justify-center gap-0.5">
+      <div aria-live="polite" className="flex min-h-20 flex-col justify-center gap-0.5">
         {result}
       </div>
-      {spinButton}
-      <p className="mt-2 text-[0.8125rem] text-muted-foreground">
+      <div className="flex flex-col items-center gap-1">
+        {spinButton}
+        {spinHint}
+      </div>
+      <p className="text-[0.8125rem] text-muted-foreground">
         Weather data by{" "}
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" className="underline">
           Open-Meteo.com
