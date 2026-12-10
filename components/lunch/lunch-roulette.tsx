@@ -3,13 +3,23 @@
 import { CircleAlertIcon, PencilIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Confetti, type ConfettiBurst } from "@/components/lunch/confetti";
 import { MenuEditorDialog } from "@/components/lunch/menu-editor-dialog";
 import { RouletteShell } from "@/components/lunch/roulette-shell";
 import { RouletteWheel } from "@/components/lunch/roulette-wheel";
+import { SoundToggle } from "@/components/lunch/sound-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MENU_RULES, pickCandidates } from "@/lib/lunch/menu-rules";
-import { clampMenuName, pickWinner, RESPIN_LIMIT, rotationToShow, spinDurationMs } from "@/lib/lunch/roulette";
+import {
+  clampMenuName,
+  pickWinner,
+  RESPIN_LIMIT,
+  rotationToShow,
+  spinDurationMs,
+  spinTickOffsets,
+} from "@/lib/lunch/roulette";
+import { createTickSound, type TickSound } from "@/lib/lunch/tick-sound";
 import type { LunchWeather } from "@/lib/lunch/weather";
 import { cn } from "@/lib/utils";
 
@@ -29,26 +39,58 @@ export function LunchRoulette({ weather }: { weather: LunchWeather | null }) {
   const [editorOpen, setEditorOpen] = useState(false);
   // 이 후보로 결과가 나온 판 수. 결과가 나올 때 늘어서, 도는 동안 안내 문구가 바뀌지 않는다.
   const [spinsDone, setSpinsDone] = useState(0);
+  // 소리 설정은 이 화면에서만 유지한다 (result-effects 수용 기준 14).
+  const [soundOn, setSoundOn] = useState(false);
+  const [burst, setBurst] = useState<ConfettiBurst | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // 틱 시각을 계산하려면 돌기 전후 각도가 바로 필요해서, 화면 상태와 함께 ref로도 들고 있는다.
+  const rotationRef = useRef(0);
+  const sound = useRef<TickSound | null>(null);
+  const resultRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      sound.current?.disable();
+    },
+    []
+  );
 
   const spinning = phase.kind === "spinning";
   const respinsLeft = RESPIN_LIMIT + 1 - spinsDone;
   const confirmed = respinsLeft <= 0;
 
+  function tickSound() {
+    sound.current ??= createTickSound();
+    return sound.current;
+  }
+
+  function toggleSound() {
+    if (soundOn) tickSound().disable();
+    else tickSound().enable();
+    setSoundOn(!soundOn);
+  }
+
   function spin() {
     if (spinning || confirmed) return;
     const winner = pickWinner();
-    const duration = spinDurationMs(prefersReducedMotion());
+    const reducedMotion = prefersReducedMotion();
+    const duration = spinDurationMs(reducedMotion);
+    const from = rotationRef.current;
+    const to = rotationToShow(winner, from);
+    rotationRef.current = to;
     setDurationMs(duration);
-    setRotation((current) => rotationToShow(winner, current));
+    setRotation(to);
     setPhase({ kind: "spinning" });
+    if (soundOn) tickSound().schedule(spinTickOffsets(from, to, duration, { reducedMotion }));
+    const confirming = spinsDone + 1 > RESPIN_LIMIT;
     // 다시 그려지기 전에 또 눌리면 앞 판의 타이머를 버려, 결과와 횟수가 마지막 판 하나로만 남게 한다.
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setPhase({ kind: "result", winner });
       setSpinsDone((n) => n + 1);
+      // 움직임 줄이기에서는 색종이를 생략한다 (result-effects 수용 기준 10).
+      if (!reducedMotion) setBurst((b) => ({ id: (b?.id ?? 0) + 1, size: confirming ? "big" : "small" }));
     }, duration);
   }
 
@@ -118,7 +160,7 @@ export function LunchRoulette({ weather }: { weather: LunchWeather | null }) {
         phase.kind === "result" ? (
           <>
             <span className="text-lg text-muted-foreground">{confirmed ? "오늘 점심은 이걸로 확정!" : "오늘 점심은"}</span>
-            <span data-testid="result-menu" className="font-display text-5xl font-bold text-primary">
+            <span ref={resultRef} data-testid="result-menu" className="font-display text-5xl font-bold text-primary">
               {menus[phase.winner]}
             </span>
           </>
@@ -154,6 +196,8 @@ export function LunchRoulette({ weather }: { weather: LunchWeather | null }) {
           )}
         </p>
       }
+      soundToggle={<SoundToggle on={soundOn} onToggle={toggleSound} />}
+      effects={<Confetti burst={burst} origin={resultRef} />}
     />
   );
 }

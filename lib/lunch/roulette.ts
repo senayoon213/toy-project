@@ -26,6 +26,51 @@ export function segmentAtPointer(rotation: number): number {
   return Math.floor(underPointer / SEGMENT_ANGLE) % SEGMENT_COUNT;
 }
 
+/** 룰렛 회전 감속 곡선. 화면의 CSS transition과 틱 소리 시각이 같은 값을 쓴다. */
+export const SPIN_EASING = [0.12, 0.75, 0.15, 1] as const;
+export const SPIN_EASING_CSS = `cubic-bezier(${SPIN_EASING.join(",")})`;
+
+/** 이보다 촘촘한 틱은 하나로 친다. 처음 빠른 구간이 "지잉" 하는 소리로 뭉개지지 않게 한다. */
+const MIN_TICK_GAP_MS = 30;
+
+function bezier(s: number, p1: number, p2: number) {
+  const u = 1 - s;
+  return 3 * p1 * u * u * s + 3 * p2 * u * s * s + s * s * s;
+}
+
+/** 감속 곡선에서 진행률 progress(0–1)에 이르는 시간 비율(0–1). 진행률 곡선이 늘 증가하므로 이분법으로 찾는다. */
+function timeAtProgress(progress: number) {
+  const [x1, y1, x2, y2] = SPIN_EASING;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (bezier(mid, y1, y2) < progress) lo = mid;
+    else hi = mid;
+  }
+  return bezier((lo + hi) / 2, x1, x2);
+}
+
+/**
+ * from에서 to까지 durationMs 동안 돌 때, 칸 경계가 화살표를 지나는 시각(ms, 돌기 시작부터).
+ * 움직임 줄이기에서는 결과가 나오는 순간 한 번만 낸다.
+ */
+export function spinTickOffsets(
+  from: number,
+  to: number,
+  durationMs: number,
+  options: { reducedMotion?: boolean } = {}
+): number[] {
+  if (options.reducedMotion) return [durationMs];
+  const offsets: number[] = [];
+  for (let k = Math.floor(from / SEGMENT_ANGLE) + 1; k * SEGMENT_ANGLE <= to; k++) {
+    const at = timeAtProgress((k * SEGMENT_ANGLE - from) / (to - from)) * durationMs;
+    const last = offsets.at(-1);
+    if (last === undefined ? at >= MIN_TICK_GAP_MS : at - last >= MIN_TICK_GAP_MS) offsets.push(Math.round(at));
+  }
+  return offsets;
+}
+
 export function spinDurationMs(prefersReducedMotion: boolean): number {
   return prefersReducedMotion ? 300 : 4200;
 }

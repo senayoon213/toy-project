@@ -5,9 +5,48 @@ import {
   pickWinner,
   rotationToShow,
   SEGMENT_COUNT,
+  SEGMENT_ANGLE,
   segmentAtPointer,
   spinDurationMs,
+  spinTickOffsets,
 } from "@/lib/lunch/roulette";
+
+describe("틱 소리 시각 (result-effects 수용 기준 4, 10)", () => {
+  const from = 0;
+  const to = rotationToShow(3, from);
+  const ticks = spinTickOffsets(from, to, 4200);
+
+  test("칸 경계가 화살표를 지나는 시각마다 틱을 낸다", () => {
+    const boundaries = Math.floor(to / SEGMENT_ANGLE);
+    // 처음 아주 빠른 구간은 30ms보다 촘촘한 틱을 합치므로 경계 수보다 적을 수 있다.
+    expect(ticks.length).toBeGreaterThan(20);
+    expect(ticks.length).toBeLessThanOrEqual(boundaries);
+    for (const t of ticks) expect(t).toBeGreaterThan(0);
+    expect(ticks.at(-1)!).toBeLessThanOrEqual(4200);
+  });
+
+  test("시각은 차례로 늘고, 틱 사이는 30ms 이상이다", () => {
+    for (let i = 1; i < ticks.length; i++) expect(ticks[i]! - ticks[i - 1]!).toBeGreaterThanOrEqual(30);
+  });
+
+  test("룰렛이 느려질수록 틱 간격이 길어진다", () => {
+    const gaps = ticks.slice(1).map((t, i) => t - ticks[i]!);
+    expect(gaps.at(-1)!).toBeGreaterThan(gaps[0]! * 5);
+    expect(gaps.at(-1)!).toBeGreaterThan(gaps.at(-5)!);
+  });
+
+  test("한 바퀴를 넘긴 각도에서 시작해도 지나는 경계만 센다", () => {
+    const start = 1000;
+    const end = rotationToShow(0, start);
+    const t = spinTickOffsets(start, end, 4200);
+    expect(t.length).toBeLessThanOrEqual(Math.floor(end / SEGMENT_ANGLE) - Math.floor(start / SEGMENT_ANGLE));
+    expect(t.length).toBeGreaterThan(20);
+  });
+
+  test("움직임 줄이기에서는 결과가 나올 때 한 번만 낸다", () => {
+    expect(spinTickOffsets(from, to, spinDurationMs(true), { reducedMotion: true })).toEqual([300]);
+  });
+});
 
 describe("결과 칸과 화살표 (수용 기준 5)", () => {
   test("멈춘 각도에서 화살표가 가리키는 칸은 항상 뽑힌 칸이다", () => {
