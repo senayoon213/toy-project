@@ -8,6 +8,7 @@ export type ConfettiBurst = { id: number; size: "small" | "big" };
 const COLOR_TOKENS = ["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--primary"];
 const LIFE_FRAMES = 200;
 const FADE_FRAMES = 60;
+const STEP_MS = 1000 / 60;
 
 type Piece = { x: number; y: number; vx: number; vy: number; w: number; h: number; rot: number; vr: number; color: string; life: number };
 
@@ -66,17 +67,26 @@ export function Confetti({ burst, origin }: { burst: ConfettiBurst | null; origi
 
     let frame = 0;
     let alive = pieces;
-    const step = () => {
+    let last: number | null = null;
+    let pending = 0;
+    // 화면 주사율과 상관없이 같은 빠르기로 움직이도록, 지난 시간만큼 60Hz 단위로 계산한다.
+    const step = (now: number) => {
+      pending = Math.min(pending + (last === null ? STEP_MS : now - last), STEP_MS * 6);
+      last = now;
+      for (; pending >= STEP_MS; pending -= STEP_MS) {
+        for (const p of alive) {
+          p.life++;
+          p.vy += 0.22;
+          p.vx = p.vx * 0.985 + Math.sin(p.life / 9 + p.rot) * 0.04;
+          p.vy *= 0.985;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vr;
+        }
+      }
       ctx.clearRect(0, 0, width, height);
       alive = alive.filter((p) => p.life < LIFE_FRAMES && p.y < height + 20);
       for (const p of alive) {
-        p.life++;
-        p.vy += 0.22;
-        p.vx = p.vx * 0.985 + Math.sin(p.life / 9 + p.rot) * 0.04;
-        p.vy *= 0.985;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vr;
         ctx.save();
         ctx.globalAlpha = Math.min(1, Math.max(0, (LIFE_FRAMES - p.life) / FADE_FRAMES));
         ctx.translate(p.x, p.y);
