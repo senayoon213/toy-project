@@ -3,6 +3,8 @@
 export const SEGMENT_COUNT = 7;
 export const SEGMENT_ANGLE = 360 / SEGMENT_COUNT;
 export const MENU_NAME_MAX_LENGTH = 8;
+/** 첫 판 뒤 다시 돌릴 수 있는 횟수. 이 횟수를 다 쓴 결과가 확정이다. */
+export const RESPIN_LIMIT = 2;
 
 const FULL_TURNS = 6;
 
