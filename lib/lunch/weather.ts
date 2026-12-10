@@ -6,6 +6,7 @@ const SEOUL = { latitude: 37.5665, longitude: 126.978 };
 const LUNCH_HOUR = "12:00";
 /** 여러 명이 동시에 열어도 Open-Meteo를 매번 부르지 않도록 30분 동안 재사용한다. */
 export const WEATHER_REVALIDATE_SECONDS = 1800;
+const WEATHER_TIMEOUT_MS = 5000;
 
 export interface LunchWeather {
   /** 12시 하늘 상태 (예: 비, 맑음) */
@@ -81,11 +82,19 @@ export async function fetchSeoulLunchWeather(fetchImpl: typeof fetch = fetch): P
     forecast_days: "1",
   }).toString();
 
+  // 응답이 없으면 기다리지 않고 보통 날 메뉴로 넘어간다 (수용 기준 11).
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), WEATHER_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(url, { next: { revalidate: WEATHER_REVALIDATE_SECONDS } });
+    const response = await fetchImpl(url, {
+      signal: controller.signal,
+      next: { revalidate: WEATHER_REVALIDATE_SECONDS },
+    });
     if (!response.ok) return null;
     return parseLunchWeather(await response.json());
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }

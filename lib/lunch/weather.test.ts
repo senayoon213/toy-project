@@ -74,6 +74,21 @@ describe("서울 날씨 불러오기 (수용 기준 11)", () => {
     ).toBeNull();
   });
 
+  test("Open-Meteo가 응답하지 않으면 기다리다 null을 돌려준다", async () => {
+    vi.useFakeTimers();
+    try {
+      const hanging: typeof fetch = (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+        });
+      const pending = fetchSeoulLunchWeather(hanging);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(pending).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("응답에 12시 값이 없으면 null을 돌려준다", async () => {
     expect(await fetchSeoulLunchWeather(async () => Response.json({ hourly: { time: [] }, daily: {} }))).toBeNull();
   });
