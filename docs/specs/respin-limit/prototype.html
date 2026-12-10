@@ -1,0 +1,510 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>밥먹으러 가자 · Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: the project's own, or this minimal set as-is ── */
+  /* Chosen palette "민트 소다" (replaces the preset's light colors in app/globals.css
+     at implementation). Dark palette not designed yet → no theme control.
+     Inter (next/font) replaced by a system stack that prefers a local Inter. */
+  :root {
+    --background: #F3FBF8; --foreground: #22423A;
+    --card: #FFFFFF; --card-foreground: #22423A;
+    --popover: #FFFFFF; --popover-foreground: #22423A;
+    --primary: #22B48E; --primary-foreground: #FFFFFF;
+    --secondary: #DDF4EC; --secondary-foreground: #22423A;
+    --muted: #E6F5EF; --muted-foreground: #5C887C;
+    --accent: #E6F5EF; --accent-foreground: #22423A;
+    --destructive: #E5484D;
+    --border: #CBEADF; --input: #CBEADF; --ring: #8FDCC4;
+    --chart-1: #86DEC4; --chart-2: #FFE38A; --chart-3: #FFB8C6; --chart-4: #AED9FF; --chart-5: #CDBDFF;
+    --radius: 0.625rem;
+    --font: Inter, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  }
+
+  /* ── product styles ── */
+  .app { display: flex; flex-direction: column; align-items: center; gap: 24px;
+         padding: 32px 0 16px; text-align: center }
+  .app h1 { margin: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em }
+  .weather { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+             padding: 8px 16px; border-radius: calc(var(--radius) * 2.2); background: var(--muted);
+             color: var(--foreground); font-size: 1rem }
+  .weather .sub { color: var(--muted-foreground) }
+  .weather .tag { font-weight: 700; color: var(--primary) }
+  .skeleton { display: inline-block; width: 220px; height: 1.5em; border-radius: 999px;
+              background: var(--muted); animation: pulse 1.2s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity: .5 } }
+  .alert { width: 100%; max-width: 480px; display: flex; gap: 10px; align-items: flex-start; text-align: left;
+           padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+           background: var(--card); color: var(--card-foreground); font-size: .9375rem }
+  .alert b { display: block; margin-bottom: 2px }
+  .alert .desc { color: var(--muted-foreground) }
+  .alert svg { flex: none; margin-top: 2px; color: var(--destructive) }
+
+  .wheel-wrap { position: relative; width: max(260px, min(420px, 86vw, calc(100dvh - 400px))); aspect-ratio: 1 }
+  .app { gap: 16px; padding-top: 20px; padding-bottom: 12px }
+  .sh-vp-390 .wheel-wrap { width: 320px }
+  .wheel { width: 100%; height: 100%; transition: transform 4.2s cubic-bezier(.12,.75,.15,1) }
+  .wheel.idle { transition: none }
+  /* a rotated square SVG pokes its corners over the edit button; the wheel takes no clicks */
+  .wheel { pointer-events: none }
+  .pointer { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); z-index: 2;
+             width: 0; height: 0; border-left: 16px solid transparent; border-right: 16px solid transparent;
+             border-top: 28px solid var(--foreground); filter: drop-shadow(0 2px 2px rgb(0 0 0 / .2)) }
+  .hub { position: absolute; inset: 0; margin: auto; width: 18%; height: 18%; border-radius: 50%;
+         background: var(--background); border: 4px solid var(--foreground) }
+  .wheel-loading { position: absolute; inset: 0; border-radius: 50%; background: var(--muted);
+                   animation: pulse 1.2s ease-in-out infinite }
+
+  .result { min-height: 5rem; display: flex; flex-direction: column; justify-content: center; gap: 2px }
+  .result .label { color: var(--muted-foreground); font-size: 1.125rem }
+  .result .menu { font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; color: var(--primary) }
+  .result .hint { color: var(--muted-foreground); font-size: 1.125rem }
+
+  /* shadcn Button (base-maia): rounded-4xl, size lg scaled up for a shared screen */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+         height: 56px; padding: 0 36px; min-width: 220px; border-radius: calc(var(--radius) * 2.6);
+         border: 1px solid transparent; font: inherit; font-size: 1.25rem; font-weight: 700; cursor: pointer;
+         transition: opacity .15s, transform .05s }
+  .btn:active:not(:disabled) { transform: translateY(1px) }
+  .btn:disabled { opacity: .5; cursor: default }
+  .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent) }
+  .btn-default { background: var(--primary); color: var(--primary-foreground) }
+
+  /* shadcn Button ghost/sm, Dialog, Input */
+  .btn-ghost { height: 32px; min-width: 0; padding: 0 12px; font-size: .875rem; font-weight: 600;
+               background: transparent; color: var(--foreground) }
+  .btn-ghost:hover:not(:disabled) { background: var(--accent) }
+  .btn-sm { height: 32px; min-width: 0; padding: 0 14px; font-size: .875rem }
+  .edit-open { margin-top: -6px }
+  .overlay { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / .35); display: grid; place-items: center; padding: 16px }
+  .dialog { width: min(400px, 100%); padding: 20px; text-align: left; border-radius: calc(var(--radius) * 2.2);
+            background: var(--card); color: var(--card-foreground); border: 1px solid var(--border) }
+  .dialog h2 { margin: 0 0 4px; font-size: 1.125rem }
+  .dialog p { margin: 0 0 14px; font-size: .875rem; color: var(--muted-foreground) }
+  .dialog .list { display: grid; gap: 8px }
+  .dialog .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px }
+  .field-row { display: flex; gap: 8px; align-items: center }
+  .field-row .swatch { flex: none; width: 14px; height: 14px; border-radius: 50% }
+  .counter { flex: none; width: 30px; font-size: .75rem; color: var(--muted-foreground); text-align: right }
+  .input { height: 36px; width: 100%; padding: 0 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) * 1.4);
+           background: var(--background); color: var(--foreground); font: inherit; font-size: 1rem }
+  .input:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent) }
+  .spin-area { display: flex; flex-direction: column; align-items: center; gap: 4px }
+  .chances { min-height: 20px; font-size: .9375rem; color: var(--muted-foreground) }
+  .chances b { color: var(--foreground) }
+  .btn-last { background: var(--foreground); color: var(--background) }
+  .attribution { margin-top: 0; font-size: .8125rem; color: var(--muted-foreground) }
+  .attribution a { color: inherit }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+  <section data-screen="roulette" data-title="점심 룰렛"
+           data-states="다시 돌리기 2번 남음,마지막 기회,확정,추운 날,더운 날,보통 날,날씨 불러오는 중,날씨 불러오기 실패">
+    <div class="app">
+      <h1 data-component="new:AppTitle">밥먹으러 가자</h1>
+
+      <div class="weather" data-component="Badge" id="weather" aria-live="polite"></div>
+
+      <div class="alert" role="alert" data-component="Alert" data-when="날씨 불러오기 실패">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <div><b>오늘 날씨를 불러오지 못했어요</b><span class="desc">보통 날 메뉴로 룰렛을 채웠어요. 그대로 돌려도 돼요.</span></div>
+      </div>
+
+      <div class="wheel-wrap" data-component="new:RouletteWheel">
+        <div class="pointer" aria-hidden="true"></div>
+        <svg class="wheel idle" id="wheel" viewBox="-200 -200 400 400" role="img" aria-label="메뉴 룰렛"></svg>
+        <div class="hub" aria-hidden="true"></div>
+        <div class="wheel-loading" data-when="날씨 불러오는 중"></div>
+      </div>
+
+      <button class="btn btn-ghost edit-open" id="edit-open" data-component="Button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        메뉴 바꾸기
+      </button>
+
+      <div class="result" id="result" aria-live="polite"></div>
+
+      <div class="spin-area">
+        <button class="btn btn-default" id="spin" data-component="Button">룰렛 돌리기</button>
+        <div class="chances" id="chances" aria-live="polite"></div>
+      </div>
+
+      <p class="attribution">Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
+    </div>
+  </section>
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
+
+<script>
+  /* product behavior (dummy data only, no network) */
+  const POOLS = {
+    rain:   { name: '비·눈',   menus: ['짬뽕','칼국수','수제비','순댓국','부대찌개','전','우동','감자탕','라멘'] },
+    cold:   { name: '추운 날', menus: ['국밥','김치찌개','된장찌개','설렁탕','마라탕','갈비탕','쌀국수','부대찌개','라멘'] },
+    hot:    { name: '더운 날', menus: ['냉면','콩국수','메밀소바','비빔국수','샐러드','초밥','물회','포케'] },
+    normal: { name: '보통 날', menus: ['비빔밥','돈가스','제육볶음','파스타','햄버거','김밥·분식','카레','덮밥','쌀국수'] },
+  };
+  const WEATHER = {
+    'Default':            { pool: 'rain',   sky: '비',        feels: '체감 0°C',  extra: '강수확률 100%' },
+    '추운 날':             { pool: 'cold',   sky: '흐림',      feels: '체감 -4°C', extra: '강수확률 10%' },
+    '더운 날':             { pool: 'hot',    sky: '맑음',      feels: '체감 31°C', extra: '강수확률 0%' },
+    '보통 날':             { pool: 'normal', sky: '구름 조금', feels: '체감 17°C', extra: '강수확률 20%' },
+    '날씨 불러오는 중':     { loading: true },
+    '날씨 불러오기 실패':   { pool: 'normal', failed: true },
+  };
+  const FILLS = ['--chart-1','--chart-2','--chart-3','--chart-4','--chart-5','--chart-2','--chart-3'].map(v => `var(${v})`);
+  const TEXT = Array(7).fill('var(--foreground)');
+  const N = 7, SEG = 360 / N, R = 190, MAX = 8;
+  const esc = t => t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  const wheel = document.getElementById('wheel');
+  const weatherEl = document.getElementById('weather');
+  const resultEl = document.getElementById('result');
+  const spinBtn = document.getElementById('spin');
+  const editBtn = document.getElementById('edit-open');
+  let menus = [], rotation = 0, spinning = false, phase = 'ready';
+
+  function pick7(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, N);
+  }
+  function pt(deg, r) { const t = (deg - 90) * Math.PI / 180; return [r * Math.cos(t), r * Math.sin(t)]; }
+
+  function drawWheel(highlight = -1) {
+    let svg = '';
+    menus.forEach((m, i) => {
+      const [x1, y1] = pt(i * SEG, R), [x2, y2] = pt((i + 1) * SEG, R);
+      const dim = highlight >= 0 && highlight !== i ? ' opacity="0.35"' : '';
+      svg += `<path d="M0 0 L${x1} ${y1} A${R} ${R} 0 0 1 ${x2} ${y2} Z" fill="${FILLS[i]}"
+                stroke="var(--background)" stroke-width="4"${dim}/>`;
+      const mid = i * SEG + SEG / 2;
+      const size = m.length <= 2 ? 24 : m.length === 3 ? 22 : m.length === 4 ? 19 : m.length <= 6 ? 15 : 13;
+      svg += `<text transform="rotate(${mid - 90}) translate(${R * 0.6} 0)" text-anchor="middle"
+                dominant-baseline="central" font-size="${size}" font-weight="800" fill="${TEXT[i]}"${dim}
+                style="font-family: var(--font)">${esc(m)}</text>`;
+    });
+    svg += `<circle r="${R}" fill="none" stroke="var(--foreground)" stroke-width="6"/>`;
+    wheel.innerHTML = svg;
+  }
+
+  const TOTAL = 3;                       /* first spin + 2 re-spins */
+  const chancesEl = document.getElementById('chances');
+  let used = 0, winner = -1;
+  /* result presets: spins already used (Default and weather states start fresh) */
+  const PRESET = { '다시 돌리기 2번 남음': 1, '마지막 기회': 2, '확정': 3 };
+
+  /* everything below the wheel derives from (used, winner, spinning) */
+  function paint() {
+    const left = TOTAL - used, done = used >= TOTAL;
+    spinBtn.classList.remove('btn-last');
+    if (spinning) {
+      resultEl.innerHTML = '<span class="hint">두근두근…</span>';
+      spinBtn.disabled = true; spinBtn.textContent = '돌아가는 중…'; editBtn.disabled = true;
+    } else if (winner < 0) {
+      resultEl.innerHTML = '<span class="hint">버튼을 눌러 오늘 점심을 정해요</span>';
+      spinBtn.disabled = false; spinBtn.textContent = '룰렛 돌리기'; editBtn.disabled = false;
+    } else {
+      const label = done ? '오늘 점심은 이걸로 확정!' : '오늘 점심은';
+      resultEl.innerHTML = `<span class="label">${label}</span><span class="menu">${esc(menus[winner])}</span>`;
+      editBtn.disabled = false;
+      if (done) { spinBtn.disabled = true; spinBtn.textContent = '맛있게 드세요!'; }
+      else if (left === 1) { spinBtn.disabled = false; spinBtn.textContent = '마지막 기회!'; spinBtn.classList.add('btn-last'); }
+      else { spinBtn.disabled = false; spinBtn.textContent = '다시 돌리기'; }
+    }
+    /* remaining re-spins, under the spin button */
+    chancesEl.innerHTML = used === 0 ? '다시 돌리기는 2번까지 할 수 있어요'
+      : done ? '다시 돌리기를 모두 썼어요'
+      : `다시 돌리기 <b>${left}번</b> 남았어요`;
+  }
+
+  function render(stateName) {
+    const w = WEATHER[stateName] || WEATHER['Default'];
+    spinning = false; phase = 'ready';
+    wheel.classList.add('idle'); rotation = 0; wheel.style.transform = 'rotate(0deg)';
+    if (w.loading) {
+      weatherEl.innerHTML = '<span class="skeleton" aria-label="날씨 불러오는 중"></span>';
+      menus = []; wheel.innerHTML = ''; resultEl.innerHTML = ''; chancesEl.innerHTML = '';
+      spinBtn.disabled = true; spinBtn.textContent = '날씨 불러오는 중…'; editBtn.disabled = true;
+      return;
+    }
+    menus = pick7(POOLS[w.pool].menus);
+    weatherEl.innerHTML = w.failed
+      ? '<span>서울 · 날씨 정보 없음</span><span class="tag">보통 날 메뉴</span>'
+      : `<span>서울 오늘 12시</span><span class="sub">${w.sky} · ${w.feels} · ${w.extra}</span><span class="tag">${POOLS[w.pool].name} 메뉴</span>`;
+    used = PRESET[stateName] ?? 0;
+    winner = used > 0 ? 2 : -1;
+    if (winner >= 0) { rotation = 360 - (winner * SEG + SEG / 2); wheel.style.transform = `rotate(${rotation}deg)`; }
+    drawWheel(winner);
+    paint();
+  }
+
+  function spin() {
+    if (spinning || !menus.length || used >= TOTAL) return;
+    spinning = true; winner = -1;
+    drawWheel(); paint();
+    const k = Math.floor(Math.random() * N);
+    const target = 360 - (k * SEG + SEG / 2);
+    const base = rotation - (rotation % 360);
+    rotation = base + 360 * 6 + target;
+    wheel.classList.remove('idle');
+    void wheel.getBoundingClientRect();
+    wheel.style.transform = `rotate(${rotation}deg)`;
+    wheel.addEventListener('transitionend', () => {
+      spinning = false; phase = 'result'; used += 1; winner = k;
+      drawWheel(k); paint();
+    }, { once: true });
+  }
+
+  spinBtn.addEventListener('click', spin);
+
+  function openEditor() {
+    if (spinning || !menus.length) return;
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title" data-component="Dialog">
+      <h2 id="edit-title">메뉴 바꾸기</h2>
+      <p>바꾼 이름은 이 화면에서만 유지돼요. 새로고침하면 오늘 날씨 메뉴로 다시 채워져요.</p>
+      <div class="list">${menus.map((m, i) => `<div class="field-row"><span class="swatch" style="background:${FILLS[i]}"></span>
+        <input class="input" data-component="Input" maxlength="${MAX}" value="${esc(m)}" aria-label="${i + 1}번 칸 메뉴">
+        <span class="counter">${m.length}/${MAX}</span></div>`).join('')}</div>
+      <div class="actions"><button class="btn btn-ghost cancel" data-component="Button">취소</button>
+        <button class="btn btn-default btn-sm save" data-component="Button">저장</button></div></div>`;
+    document.body.append(ov);
+    const close = () => { ov.remove(); editBtn.focus(); };
+    /* maxlength alone does not stop a Korean IME from committing a 9th syllable,
+       so clamp after composition ends as well as on ordinary input. */
+    ov.querySelectorAll('.field-row').forEach(r => { const inp = r.querySelector('input');
+      const counter = r.querySelector('.counter');
+      const clamp = () => {
+        const chars = [...inp.value];
+        if (chars.length > MAX) inp.value = chars.slice(0, MAX).join('');
+        counter.textContent = `${[...inp.value].length}/${MAX}`;
+      };
+      inp.addEventListener('input', e => { if (!e.isComposing) clamp(); else counter.textContent = `${Math.min([...inp.value].length, MAX)}/${MAX}`; });
+      inp.addEventListener('compositionend', clamp); });
+    ov.querySelector('input').focus();
+    ov.querySelector('.cancel').onclick = close;
+    ov.onclick = e => { if (e.target === ov) close(); };
+    ov.onkeydown = e => { if (e.key === 'Escape') close(); };
+    ov.querySelector('.save').onclick = () => {
+      ov.querySelectorAll('input').forEach((inp, i) => { const t = inp.value.trim().slice(0, MAX); if (t) menus[i] = t; });
+      close(); used = 0; winner = -1; drawWheel(); paint();
+    };
+  }
+  editBtn.addEventListener('click', openEditor);
+  const origSet = prototypeShell.setState;
+  prototypeShell.setState = name => { origSet(name); render(prototypeShell.getState()); };
+  stateSelect.addEventListener('change', () => render(stateSelect.value));
+  render(prototypeShell.getState());
+</script>
